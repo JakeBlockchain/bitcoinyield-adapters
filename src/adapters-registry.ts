@@ -9,6 +9,7 @@ import ambossMagma from '../adapters/amboss-magma/index.js'
 import babylon from '../adapters/babylon/index.js'
 import binanceBtcYield from '../adapters/binance-btc-yield/index.js'
 import coinbaseBitcoinYieldFund from '../adapters/coinbase-bitcoin-yield-fund/index.js'
+import d2HxxiBtc from '../adapters/d2-hxxi-btc/index.js'
 import hermeticaHbtc from '../adapters/hermetica-hbtc/index.js'
 import krakenBitcoinEarn from '../adapters/kraken-bitcoin-earn/index.js'
 import lightningNetwork from '../adapters/lightning-network/index.js'
@@ -39,6 +40,7 @@ export const adapters: Record<string, Adapter> = {
   babylon,
   "binance-btc-yield": binanceBtcYield,
   "coinbase-bitcoin-yield-fund": coinbaseBitcoinYieldFund,
+  "d2-hxxi-btc": d2HxxiBtc,
   "hermetica-hbtc": hermeticaHbtc,
   "kraken-bitcoin-earn": krakenBitcoinEarn,
   "lightning-network": lightningNetwork,
