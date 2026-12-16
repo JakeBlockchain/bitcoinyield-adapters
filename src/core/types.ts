@@ -14,6 +14,8 @@ export interface AdapterAuditInfo {
 }
 
 export interface FetchContext {
+  /** Scheduled event time in milliseconds, stable across pipeline retries. */
+  nowMs?: number;
   env: Record<string, string | undefined>;
 }
 
@@ -22,10 +24,10 @@ export interface FetchContext {
  * Report the one the protocol itself publishes, never a conversion — the
  * main app labels the figure with this.
  *
- * Window standard: an `apy` is the trailing 30-day realized return and is
- * reported as-is, negative included (a losing window is what a depositor
- * would actually get). An `apr` is the trailing 7-day payout rate where the
- * source exposes a window, and never goes below 0.
+ * APY normally measures trailing 30-day realized returns, including losses.
+ * For market indices like Magma, metadata.rateKind = "benchmark" identifies
+ * a quoted benchmark APY instead. APR uses a trailing 7-day payout rate
+ * where available and never goes below 0.
  */
 export type RateType = "apr" | "apy";
 

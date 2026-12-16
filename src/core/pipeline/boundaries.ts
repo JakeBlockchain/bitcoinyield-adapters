@@ -4,10 +4,7 @@ export const BOUNDARIES = {
   // Lower bound is permissive — some legitimate adapters report tiny TVL
   // (e.g. Stacks STX-stacking reserve between distribution cycles).
   tvlBtc: { lb: 0.0001, ub: 5_000_000 },
-  // An APY is a trailing realized return, so a strategy that lost money over
-  // the window is negative — and a depositor withdrawing then gets back less
-  // than they put in. An APR is a simple payout rate and never goes below 0.
-  // -100% is the floor of any real return.
+  // Realized and benchmark APYs can be negative. APR here is a payout rate.
   rate: {
     apr: { lb: 0, ub: 1_000 },
     apy: { lb: -100, ub: 1_000 },

@@ -44,7 +44,7 @@ export async function runAdapter(
     if (options.btcPrice !== undefined) prices.primeBtc(options.btcPrice);
 
     const [raw, btcPrice, previous] = await Promise.all([
-      adapter.fetch(ctx),
+      adapter.fetch({ ...ctx, nowMs: now.getTime() }),
       options.btcPrice !== undefined
         ? Promise.resolve(options.btcPrice)
         : prices.getBtc(),
