@@ -42,6 +42,15 @@ the run produced a row that survived the pipeline's guards).
 }
 ```
 
+For `amboss-magma`, accept and return explicit nulls for both `tvlBtc`
+and `tvlUsd`. Preserve nulls in storage, charts and exports. Exclude these
+rows from TVL totals and changes. Never carry forward the old balance.
+The rate is a trailing 30-calendar-day mean of daily LINER Yield APYs
+(28–30 observations, excluding zero placeholders). Display it as a
+market benchmark. It does not measure a holder's realized return.
+`metadata.magmaSold` contains cumulative marketplace counters or null.
+Do not splice them onto legacy completed orders or use them for TVL.
+
 Respond `200` on success (body ignored). Any non-2xx marks the run failed
 and Inngest retries it.
 

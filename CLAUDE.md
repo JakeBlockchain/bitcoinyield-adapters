@@ -87,7 +87,7 @@ Reach for these before writing anything custom:
 
 - **`requirePositive` over silent fallback.** If a protocol legitimately has `rate: 0`, that adapter is wrong — get the actual figure. Past production bugs were APR=0 silently storing.
 - **`rateType` is what the protocol publishes.** `"apr"` for simple/linear annualization, `"apy"` for compounded. Report the figure the protocol shows; never convert between them. Mixed sums take the label the product review assigned (syntetika-hbtc: apy).
-- **Rate windows: APY = trailing 30 days, APR = trailing 7 days.** An APY comes from 30d share-price / NAV growth (`readShareGrowth` or the protocol's own series), compounded, negatives included. An APR uses a 7d window where the source exposes one (amboss-magma, mezo-earn's weekly epoch). Sources that only publish a spot rate (babylon, starknet, merlin-btc) report it as-is; don't fake a window.
+- **Rate windows: APY = trailing 30 days, APR = trailing 7 days.** An APY comes from 30d share-price / NAV growth (`readShareGrowth` or the protocol's own series), compounded, negatives included. An APR uses a 7d window where the source exposes one (mezo-earn's weekly epoch). Sources that only publish a spot rate (babylon, starknet, merlin-btc) report it as-is; don't fake a window.
 - **`NoopStorage` is the CLI default.** A contributor running `pnpm test <slug>` physically cannot write to production. The framework ships no DB driver.
 - **Don't mock the database in tests.** Integration tests hit a real backend or the noop storage — never a mock.
 

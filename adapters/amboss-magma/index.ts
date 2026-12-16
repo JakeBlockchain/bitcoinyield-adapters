@@ -1,149 +1,113 @@
-/**
- * Amboss Magma adapter — Lightning Network liquidity rentals.
- *
- * Two GraphQL queries:
- *   1. getAmbossStats → completed_size (sats) for TVL
- *   2. getMarketMetrics.lnr_series → daily lnr_yield for APR
- *
- * APR is the mean of the last 7 finalized daily lnr_yield values (the
- * site-wide 7D APR standard; single days swing 10x+). The current-day entry
- * can be unfinalized (lnr_yield = 0), so zero entries are skipped.
- */
-
 import {
   defineAdapter,
   http,
   math,
-  parseNumber,
-  requirePositive,
+  requireNumber,
 } from "@bitcoinyield/adapters";
 
-const AMBOSS_API = "https://amboss.space/graphql";
-const APR_WINDOW_DAYS = 7;
-// Tolerate a missed day or two in the series, not a mostly-empty window.
-const MIN_WINDOW_ENTRIES = 5;
+// https://docs.amboss.tech/magma/liner defines seller yield as APY.
+// The daily index is capacity weighted. Our rolling mean weights days equally.
+const DAY = 86_400_000;
+const DAYS = 30;
 
-const HEADERS = {
-  "amboss-client": "amboss-space",
-  "apollographql-client-name": "space-prod",
-  "apollographql-client-version": "1.0.0",
-};
-
-const MAGMA_QUERY = `query GetAmbossStats {
-  getAmbossStats {
-    magma_info {
-      stats {
-        completed_orders completed_fees completed_size average_apr latest_apr
-      }
-    }
-  }
-}`;
-
-const LNR_QUERY = `query GetMarketMetrics($from: String!) {
-  getMarketMetrics {
-    lnr_series(from: $from, period: DAILY) { date lnr lnr_cost lnr_yield }
-  }
-}`;
-
-interface MagmaData {
-  getAmbossStats?: {
-    magma_info?: {
-      stats?: {
-        completed_orders: number;
-        completed_fees: string;
-        completed_size: string;
-        average_apr: string;
-        latest_apr: string;
-      };
-    };
+interface Series {
+  getMarketMetrics: {
+    lnr_series: { date: string; lnr_yield: string | null }[];
   };
 }
 
-interface LnrData {
-  getMarketMetrics?: {
-    lnr_series?: Array<{
-      date: string;
-      lnr: string;
-      lnr_cost: string;
-      lnr_yield: string;
-    }>;
+interface Sales {
+  market: {
+    stats: { sold: { total_channels: number; total_sold: { sats: string } } };
   };
+}
+
+// These counters have a different scope from legacy completed_orders/size.
+// Neither cumulative sales nor offers measure live locked liquidity.
+async function sales() {
+  const data = await http.graphql<Sales>(
+    "https://magma.amboss.tech/graphql",
+    `query MagmaSales { market { stats { sold { total_channels total_sold { sats } } } } }`,
+    {},
+  );
+  const { total_channels, total_sold } = data.market.stats.sold;
+  if (
+    !Number.isSafeInteger(total_channels) ||
+    total_channels < 0 ||
+    typeof total_sold.sats !== "string" ||
+    !/^\d+$/.test(total_sold.sats)
+  ) {
+    throw new Error("Invalid Magma sales counters");
+  }
+  return { totalChannels: total_channels, totalSoldSats: total_sold.sats };
 }
 
 export default defineAdapter({
   slug: "amboss-magma",
   name: "Amboss Magma",
-  url: "https://amboss.space/magma",
+  url: "https://magma.amboss.tech/sell",
   category: "lp",
   custody: "self",
-
+  tvlUnavailable: true,
   async fetch() {
-    const fromDate = new Date();
-    // One spare day so an unfinalized "today" can't leave the window short.
-    fromDate.setDate(fromDate.getDate() - (APR_WINDOW_DAYS + 1));
-    const from = fromDate.toISOString().split("T")[0]!;
-
-    const [magmaData, lnrData] = await Promise.all([
-      http.graphql<MagmaData>(
-        AMBOSS_API,
-        MAGMA_QUERY,
-        {},
-        { headers: HEADERS },
-      ),
-      http.graphql<LnrData>(
-        AMBOSS_API,
-        LNR_QUERY,
+    const end = Math.floor(Date.now() / DAY) * DAY;
+    const start = end - DAYS * DAY;
+    // The first API bucket can be partial even for a date-only request.
+    const from = new Date(start - DAY).toISOString().slice(0, 10);
+    // Optional metadata outages must not suppress a valid benchmark.
+    const [data, sold] = await Promise.all([
+      http.graphql<Series>(
+        "https://amboss.space/graphql",
+        `query GetMarketMetrics($from: String!) {
+          getMarketMetrics { lnr_series(from: $from, period: DAILY) { date lnr_yield } }
+        }`,
         { from },
-        { headers: HEADERS },
+        {
+          headers: {
+            "amboss-client": "amboss-space",
+            "apollographql-client-name": "space-prod",
+            "apollographql-client-version": "1.0.0",
+          },
+        },
       ),
+      sales().catch(() => null),
     ]);
-
-    const stats = magmaData.getAmbossStats?.magma_info?.stats;
-    if (!stats) throw new Error("Amboss Magma: no stats");
-
-    const series = lnrData.getMarketMetrics?.lnr_series;
-    if (!series || series.length === 0)
-      throw new Error("Amboss Magma: no LNR series");
-
-    // Skip unfinalized entries, then pick by date rather than assuming the
-    // series' sort order.
-    const window = series
-      .filter((e) => parseNumber(e.lnr_yield, 0) > 0)
-      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-      .slice(0, APR_WINDOW_DAYS);
-    if (window.length < MIN_WINDOW_ENTRIES) {
-      throw new Error(
-        `Amboss Magma: only ${window.length} finalized lnr_yield entries in the ` +
-          `last ${APR_WINDOW_DAYS + 1} days (need ${MIN_WINDOW_ENTRIES})`,
-      );
+    const observations = new Map<number, number>();
+    for (const entry of data.getMarketMetrics.lnr_series) {
+      const day = Date.parse(entry.date);
+      if (!Number.isFinite(day) || day % DAY !== 0)
+        throw new Error("Invalid LINER date");
+      if (day < start || day >= end || entry.lnr_yield == null) continue;
+      const value = requireNumber(entry.lnr_yield, "lnr_yield");
+      // Amboss also emits zero for days without priced observations.
+      if (value === 0) continue;
+      if (observations.has(day)) throw new Error("Duplicate LINER date");
+      observations.set(day, value);
     }
-    const meanYield = math.div(
-      math.add(...window.map((e) => parseNumber(e.lnr_yield, 0))),
-      window.length,
+    // Allow two missing days, but never roll a stale series forward.
+    if (
+      observations.size < DAYS - 2 ||
+      Math.max(...observations.keys()) < end - 2 * DAY
+    )
+      throw new Error("Insufficient recent LINER observations");
+    const mean = math.div(
+      math.add(...observations.values()),
+      observations.size,
     );
-
     return [
       {
         symbol: "BTC",
-        // NOTE: completed_size is Magma's cumulative completed-order volume —
-        // the closest thing the API exposes to deployed liquidity, but it
-        // never decreases when channels close. No per-moment locked figure
-        // exists in this API.
-        tvlBtc: math.fromUnits(
-          requirePositive(stats.completed_size, "completed_size"),
-          8,
-        ),
-        rate: math.toPercent(meanYield),
-        rateType: "apr",
+        tvlBtc: null,
+        rate: math.toPercent(mean),
+        rateType: "apy",
         metadata: {
-          completedOrders: stats.completed_orders,
-          completedFees: stats.completed_fees,
-          averageApr: stats.average_apr,
-          magmaLatestApr: stats.latest_apr,
-          lnrYield7dMean: meanYield,
-          lnrWindowEntries: window.length,
-          lnrWindowStart: window.at(-1)?.date,
-          lnrWindowEnd: window[0]?.date,
+          rateSource:
+            "Amboss LINER Yield, arithmetic mean of daily benchmark APYs",
+          lnrYield30dMean: mean,
+          lnrWindowEntries: observations.size,
+          lnrWindowStart: new Date(start).toISOString(),
+          lnrWindowEnd: new Date(end - DAY).toISOString(),
+          magmaSold: sold,
         },
       },
     ];

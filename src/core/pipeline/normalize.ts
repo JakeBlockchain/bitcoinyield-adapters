@@ -22,7 +22,15 @@ export function normalize(
       throw new Error(`Adapter ${adapter.slug} row ${idx} is missing 'symbol'`);
     }
 
-    const tvlBtc = requirePositive(row.tvlBtc, `${adapter.slug}.tvlBtc`);
+    if (
+      adapter.tvlUnavailable &&
+      (row.tvlBtc !== null || row.tvlUsd !== undefined)
+    ) {
+      throw new Error(`${adapter.slug}: expected null TVL`);
+    }
+    const tvlBtc = adapter.tvlUnavailable
+      ? null
+      : requirePositive(row.tvlBtc, `${adapter.slug}.tvlBtc`);
     const rate =
       typeof row.rate === "number" && Number.isFinite(row.rate)
         ? row.rate
@@ -62,7 +70,8 @@ export function normalize(
         );
       }
     }
-    const tvlUsd = row.tvlUsd ?? math.mul(tvlBtc, btcPrice);
+    const tvlUsd =
+      tvlBtc === null ? null : (row.tvlUsd ?? math.mul(tvlBtc, btcPrice));
 
     return {
       symbol: row.symbol,

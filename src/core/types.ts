@@ -31,7 +31,7 @@ export type RateType = "apr" | "apy";
 
 export interface AdapterResult {
   symbol: string;
-  tvlBtc: number;
+  tvlBtc: number | null;
   tvlUsd?: number;
   /** Annualized yield in percent (4.2 = 4.2%). */
   rate: number;
@@ -47,6 +47,8 @@ export interface Adapter {
   custody?: CustodyModel;
   audit?: AdapterAuditInfo;
   proofOfReserves?: string;
+  /** Explicit opt-in for markets without a measurable live balance. */
+  tvlUnavailable?: true;
   schemaVersion?: number;
   requires?: AdapterRequirements;
   fetch: (ctx: FetchContext) => Promise<AdapterResult[]>;
@@ -54,8 +56,8 @@ export interface Adapter {
 
 export interface MetricRow {
   symbol: string;
-  tvlBtc: number;
-  tvlUsd: number;
+  tvlBtc: number | null;
+  tvlUsd: number | null;
   btcPrice: number;
   rate: number;
   /** `null` only on rows the main app stored before rateType existed. */

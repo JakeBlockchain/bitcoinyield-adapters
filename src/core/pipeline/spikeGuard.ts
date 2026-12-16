@@ -37,7 +37,10 @@ export async function spikeGuard(
   const dropped: Array<{ row: MetricRow; reason: string }> = [];
 
   for (const row of rows) {
-    const tvlSpike = checkRatio(row.tvlBtc, previous.tvlBtc);
+    const tvlSpike =
+      row.tvlBtc === null || previous.tvlBtc === null
+        ? null
+        : checkRatio(row.tvlBtc, previous.tvlBtc);
     // An APR and an APY aren't the same measure, so a relabel is not a
     // spike. Legacy baselines (rateType null) predate the label and still
     // compare — relabeling didn't change the stored figures.
@@ -58,8 +61,9 @@ export async function spikeGuard(
     }
 
     const shouldDrop = spike.multiplier >= SPIKE_DROP_THRESHOLD;
-    const oldValue = spike.field === "tvlBtc" ? previous.tvlBtc : previous.rate;
-    const newValue = spike.field === "tvlBtc" ? row.tvlBtc : row.rate;
+    const oldValue =
+      spike.field === "tvlBtc" ? previous.tvlBtc! : previous.rate;
+    const newValue = spike.field === "tvlBtc" ? row.tvlBtc! : row.rate;
     await notifier.spike({
       adapter: adapterSlug,
       field: spike.field,
