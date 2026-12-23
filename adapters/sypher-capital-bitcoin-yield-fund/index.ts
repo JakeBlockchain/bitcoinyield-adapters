@@ -15,6 +15,13 @@ import {
 // renaming breaks the metrics lookup, history continuity, and the CMS read.
 const SLUG = "sypher-capital-bitcoin-yield-fund";
 
+// The fund holds BTC, but Sypher has only given us a USD figure. Convert it at
+// the BTC price from when we first recorded it (2026-04-21T19:00Z), so BTC
+// stays fixed and USD follows the market. Dividing by today's price instead
+// showed BTC inflows whenever the price fell. For a new CMS figure, update
+// both numbers.
+const BASELINE = { tvlUsd: 6_000_000, btcPrice: 75_603 };
+
 export default defineAdapter({
   slug: SLUG,
   name: "Sypher Capital",
@@ -26,8 +33,16 @@ export default defineAdapter({
   async fetch(ctx) {
     const manual = await cms.getManualMetrics(ctx, SLUG);
     const rate = requirePositive(manual.ratePercent, "cms.ratePercent");
-    const tvlUsd = requirePositive(manual.tvlUsd, "cms.tvlUsd");
-    const tvlBtc = math.div(tvlUsd, await prices.getBtc());
+    const reportedTvlUsd = requirePositive(manual.tvlUsd, "cms.tvlUsd");
+    if (reportedTvlUsd !== BASELINE.tvlUsd) {
+      throw new Error(
+        `Sypher CMS TVL is ${reportedTvlUsd}, but BASELINE is for ` +
+          `${BASELINE.tvlUsd}. Update BASELINE with the new figure and the ` +
+          `BTC price on its report date.`,
+      );
+    }
+    const tvlBtc = math.div(reportedTvlUsd, BASELINE.btcPrice);
+    const tvlUsd = math.mul(tvlBtc, await prices.getBtc());
 
     return [
       {
@@ -42,6 +57,9 @@ export default defineAdapter({
           source: "cms",
           sourceDetail: "monthly-report",
           cmsUpdatedAt: manual.updatedAt,
+          tvlEstimated: true,
+          reportedTvlUsd,
+          baselineBtcPrice: BASELINE.btcPrice,
         },
       },
     ];
