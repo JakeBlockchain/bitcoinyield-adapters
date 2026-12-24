@@ -42,6 +42,11 @@ the run produced a row that survived the pipeline's guards).
 }
 ```
 
+`tvlBtc` and `tvlUsd` are both `null` when the protocol publishes no verifiable
+current balance (adapters that set `allowNullTvl`, currently `amboss-magma`).
+Store the nulls. Do not treat them as zero, reuse the previous balance, or drop
+the row: its rate is valid. Leave the product out of TVL totals and changes.
+
 Respond `200` on success (body ignored). Any non-2xx marks the run failed
 and Inngest retries it.
 

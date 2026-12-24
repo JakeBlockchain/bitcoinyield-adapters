@@ -22,7 +22,15 @@ export function normalize(
       throw new Error(`Adapter ${adapter.slug} row ${idx} is missing 'symbol'`);
     }
 
-    const tvlBtc = requirePositive(row.tvlBtc, `${adapter.slug}.tvlBtc`);
+    // Null is an explicit "not measurable", never a fallback: only adapters
+    // that opt in may send it, and a USD figure can't stand in for it.
+    const tvlBtc =
+      row.tvlBtc === null && adapter.allowNullTvl
+        ? null
+        : requirePositive(row.tvlBtc, `${adapter.slug}.tvlBtc`);
+    if (tvlBtc === null && row.tvlUsd !== undefined) {
+      throw new Error(`Adapter ${adapter.slug} sent tvlUsd with a null tvlBtc`);
+    }
     const rate =
       typeof row.rate === "number" && Number.isFinite(row.rate)
         ? row.rate
@@ -62,7 +70,8 @@ export function normalize(
         );
       }
     }
-    const tvlUsd = row.tvlUsd ?? math.mul(tvlBtc, btcPrice);
+    const tvlUsd =
+      tvlBtc === null ? null : (row.tvlUsd ?? math.mul(tvlBtc, btcPrice));
 
     return {
       symbol: row.symbol,

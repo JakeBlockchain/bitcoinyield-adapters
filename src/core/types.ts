@@ -31,7 +31,8 @@ export type RateType = "apr" | "apy";
 
 export interface AdapterResult {
   symbol: string;
-  tvlBtc: number;
+  /** BTC deployed right now. `null` = not measurable; needs `allowNullTvl`. */
+  tvlBtc: number | null;
   tvlUsd?: number;
   /** Annualized yield in percent (4.2 = 4.2%). */
   rate: number;
@@ -47,6 +48,11 @@ export interface Adapter {
   custody?: CustodyModel;
   audit?: AdapterAuditInfo;
   proofOfReserves?: string;
+  /**
+   * Lets the adapter report `tvlBtc: null` when the protocol publishes no
+   * verifiable current balance. Without it a null TVL fails the run.
+   */
+  allowNullTvl?: true;
   schemaVersion?: number;
   requires?: AdapterRequirements;
   fetch: (ctx: FetchContext) => Promise<AdapterResult[]>;
@@ -54,8 +60,8 @@ export interface Adapter {
 
 export interface MetricRow {
   symbol: string;
-  tvlBtc: number;
-  tvlUsd: number;
+  tvlBtc: number | null;
+  tvlUsd: number | null;
   btcPrice: number;
   rate: number;
   /** `null` only on rows the main app stored before rateType existed. */

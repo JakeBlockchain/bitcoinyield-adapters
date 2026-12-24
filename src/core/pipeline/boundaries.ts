@@ -49,7 +49,7 @@ function check(row: MetricRow): {
   bound: "lower" | "upper";
   threshold: number;
 } | null {
-  if (row.tvlBtc < BOUNDARIES.tvlBtc.lb) {
+  if (row.tvlBtc !== null && row.tvlBtc < BOUNDARIES.tvlBtc.lb) {
     return {
       field: "tvlBtc",
       value: row.tvlBtc,
@@ -57,7 +57,7 @@ function check(row: MetricRow): {
       threshold: BOUNDARIES.tvlBtc.lb,
     };
   }
-  if (row.tvlBtc > BOUNDARIES.tvlBtc.ub) {
+  if (row.tvlBtc !== null && row.tvlBtc > BOUNDARIES.tvlBtc.ub) {
     return {
       field: "tvlBtc",
       value: row.tvlBtc,

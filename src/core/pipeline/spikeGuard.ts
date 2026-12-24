@@ -58,8 +58,7 @@ export async function spikeGuard(
     }
 
     const shouldDrop = spike.multiplier >= SPIKE_DROP_THRESHOLD;
-    const oldValue = spike.field === "tvlBtc" ? previous.tvlBtc : previous.rate;
-    const newValue = spike.field === "tvlBtc" ? row.tvlBtc : row.rate;
+    const { oldValue, newValue } = spike;
     await notifier.spike({
       adapter: adapterSlug,
       field: spike.field,
@@ -84,9 +83,16 @@ export async function spikeGuard(
 }
 
 function checkRatio(
-  newValue: number,
-  oldValue: number,
-): { multiplier: number; direction: "up" | "down" } | null {
+  newValue: number | null,
+  oldValue: number | null,
+): {
+  multiplier: number;
+  direction: "up" | "down";
+  oldValue: number;
+  newValue: number;
+} | null {
+  // Gaining or losing a TVL reading is not a move in TVL.
+  if (newValue === null || oldValue === null) return null;
   if (newValue === 0 || oldValue === 0) return null;
   if (newValue > 0 !== oldValue > 0) return null;
 
@@ -94,5 +100,10 @@ function checkRatio(
   const multiplier = ratio >= 1 ? ratio : 1 / ratio;
   if (multiplier < SPIKE_ALERT_THRESHOLD) return null;
 
-  return { multiplier, direction: newValue > oldValue ? "up" : "down" };
+  return {
+    multiplier,
+    direction: newValue > oldValue ? "up" : "down",
+    oldValue,
+    newValue,
+  };
 }
